@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using Odinson;
 using Sekiban.Dcb;
 using Sekiban.Dcb.Common;
 using Sekiban.Dcb.Events;
@@ -6,7 +8,8 @@ using Sekiban.Dcb.Tags;
 
 namespace Demo.Stock;
 
-public record StockProjection(int Quantity) : IMultiProjector<StockProjection>
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+public partial record StockProjection(int Quantity) : IMultiProjector<StockProjection>
 {
     public static string MultiProjectorName => nameof(StockProjection);
     public static string MultiProjectorVersion => "1.0.0";

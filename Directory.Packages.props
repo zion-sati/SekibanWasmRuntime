@@ -46,6 +46,9 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.15.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.15.0" />
 
+    <!-- JSON of NetWasm guests -->
+    <PackageVersion Include="Odinson" Version="1.1.0" />
+
     <!-- Sekiban DCB -->
     <PackageVersion Include="Sekiban.Dcb.Core" Version="11.2.1" />
     <PackageVersion Include="Sekiban.Dcb.Core.Model" Version="11.2.1" />

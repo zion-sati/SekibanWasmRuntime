@@ -30,10 +30,10 @@ class GeneratorTests(unittest.TestCase):
             "public static object Project(Totals state, Event ev, List<ITag> tags, "
             "DcbDomainTypes domain, SortableUniqueId window) => " + expression + "; " + helper + " }")
 
-    def generate(self, profile="projection", succeeds=True):
+    def generate(self, profile="projection", succeeds=True, dest="guest"):
         config = self.root / "domain.json"
         config.write_text(json.dumps(self.config))
-        dest = self.root / "guest"
+        dest = self.root / dest
         proc = subprocess.run(["dotnet", generate.GENERATOR, config, profile, dest],
                               cwd=self.root, capture_output=True, text=True)
         if not succeeds:
@@ -52,6 +52,29 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotIn("ApplyOwned", code)
         self.assertNotIn("Weather", code)
         self.generate(succeeds=False)
+
+    def test_odinson_opt_in(self):
+        json_type = "[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)] public partial record"
+        code = self.generate()
+        self.assertIn("JsonSerializer.Deserialize(json, GuestJson.Default.Added)", code)
+
+        (self.root / "Added.cs").write_text(self.event.replace("public record", json_type))
+        code = self.generate(dest="mixed")
+        self.assertIn("nameof(Added) => Added.FromJson(json),", code)
+        self.assertNotIn("typeof(Added)", code)
+        self.assertIn("JsonSerializer.SerializeToUtf8Bytes(state!, GuestJson.Default.Totals)", code)
+
+        totals = self.root / "Totals.cs"
+        totals.write_text(totals.read_text().replace("public record", json_type))
+        code = self.generate(dest="all")
+        self.assertIn("state!.ToJsonUtf8Bytes()", code)
+        self.assertIn("state = Totals.FromJson(json)", code)
+        self.assertNotIn("GuestJson", code)
+
+    def test_odinson_needs_camel_case(self):
+        (self.root / "Added.cs").write_text(self.event.replace("public", "[Json] public partial"))
+        self.assertIn("CamelCase", self.generate(succeeds=False))
+        self.assertFalse((self.root / "guest").exists())
 
     def test_duplicate(self):
         (self.root / "More.cs").write_text(self.event)

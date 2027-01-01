@@ -14,6 +14,8 @@ compilation parallelism use `RAYON_NUM_THREADS=2 bash run.sh`.
 
 - Edit the trusted C# projection in Domain and the example events in Runner.
   This profile uses event payloads only. It does not supply tags or metadata.
+- The types in Domain use [Odinson](https://github.com/zion-sati/Odinson) for
+  camelCase JSON. Without `[Json]` a type uses System.Text.Json instead.
 - Generator uses SDK Roslyn during the build. By default NetWasm.Sdk 0.18.1 compiles the
   guest with GC and O3. Only the Wasmtime runtime is needed by the runner.
 - To reuse the output, run

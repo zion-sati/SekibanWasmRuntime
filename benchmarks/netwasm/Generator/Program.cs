@@ -55,12 +55,33 @@ static void Generate(string[] args)
     var ns = string.Join(".", config.Namespace.Split('.').Select(Id));
     var events = new SortedSet<string>(StringComparer.Ordinal);
     var sources = new HashSet<string>();
+    var odinson = new HashSet<string>();
     void Include(string name)
     {
         var file = Path.Combine(domain, Id(name) + ".cs");
         if (!File.Exists(file)) throw new FileNotFoundException(file);
         sources.Add(file);
+        foreach (var type in CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot()
+            .DescendantNodes().OfType<TypeDeclarationSyntax>().Where(t => t.Identifier.ValueText == name))
+            Mark(type);
     }
+    // Types with Odinson's [Json] read and write themselves. All others use System.Text.Json.
+    void Mark(TypeDeclarationSyntax type)
+    {
+        var json = type.AttributeLists.SelectMany(list => list.Attributes)
+            .FirstOrDefault(a => a.Name.ToString() is "Json" or "Odinson.Json");
+        if (json == null) return;
+        var name = type.Identifier.ValueText;
+        if (json.ArgumentList?.ToString().Contains("JsonKnownNamingPolicy.CamelCase") != true)
+            throw new InvalidOperationException($"[Json] on {name} needs PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase");
+        odinson.Add(name);
+    }
+    string FromJson(string type) => odinson.Contains(type)
+        ? $"{type}.FromJson(json)"
+        : $"JsonSerializer.Deserialize(json, GuestJson.Default.{type})";
+    string ToJson(string value, string type) => odinson.Contains(type)
+        ? $"{value}.ToJsonUtf8Bytes()"
+        : $"JsonSerializer.SerializeToUtf8Bytes({value}, GuestJson.Default.{type})";
     Include(projection);
     PayloadOnly.Check(Path.Combine(domain, projection + ".cs"), projection, config.Owned);
     foreach (var model in config.Models) Include(model);
@@ -79,6 +100,7 @@ static void Generate(string[] args)
                 parent.Name.ToString() != ns || type.TypeParameterList != null || !events.Add(name))
                 throw new InvalidOperationException($"Unsupported or duplicate event {name}");
             sources.Add(file);
+            Mark(type);
         }
     }
     if (events.Count == 0) throw new InvalidOperationException("No direct IEventPayload declarations");
@@ -110,21 +132,26 @@ static void Generate(string[] args)
         save = $$"""
             if (tag != null)
                 return Write(tag is {{state}} value
-                    ? JsonSerializer.SerializeToUtf8Bytes(value, GuestJson.Default.{{state}})
+                    ? {{ToJson("value", state)}}
                     : "{}"u8.ToArray());
             """;
         restore = $$"""
             if (tag != null)
             {
                 tag = json == "{}" ? new EmptyTagStatePayload()
-                    : JsonSerializer.Deserialize(json, GuestJson.Default.{{state}}) ?? throw new InvalidOperationException();
+                    : {{FromJson(state)}} ?? throw new InvalidOperationException();
                 return;
             }
             """;
     }
-    var annotations = string.Join("\n", types.Select(t => $"[JsonSerializable(typeof({t}))]"));
+    types.RemoveAll(odinson.Contains);
+    var context = types.Count == 0 ? "" : $$"""
+        [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
+        {{string.Join("\n", types.Select(t => $"[JsonSerializable(typeof({t}))]"))}}
+        internal partial class GuestJson : JsonSerializerContext { }
+        """;
     var dispatch = string.Join("\n            ", events.Select(t =>
-        $"nameof({t}) => JsonSerializer.Deserialize(json, GuestJson.Default.{t}),"));
+        $"nameof({t}) => {FromJson(t)},"));
     var update = config.Owned
         ? "state!.ApplyOwned(ev);"
         : $"state = {projection}.Project(state!, ev, [], null!, default!);";
@@ -141,9 +168,7 @@ static void Generate(string[] args)
     using {{ns}};
     namespace Probe;
 
-    [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
-    {{annotations}}
-    internal partial class GuestJson : JsonSerializerContext { }
+    {{context}}
 
     public static partial class ReplayExports
     {
@@ -195,14 +220,14 @@ static void Generate(string[] args)
         {
             Check(id);
             {{save}}
-            return Write(JsonSerializer.SerializeToUtf8Bytes(state!, GuestJson.Default.{{projection}}));
+            return Write({{ToJson("state!", projection)}});
         }
         {{Export("restore_state")}} void RestoreState(int id, int ptr, int size)
         {
             Check(id);
             var json = Read(ptr, size);
             {{restore}}
-            state = JsonSerializer.Deserialize(json, GuestJson.Default.{{projection}}) ?? throw new InvalidOperationException();
+            state = {{FromJson(projection)}} ?? throw new InvalidOperationException();
         }
     }
     """;

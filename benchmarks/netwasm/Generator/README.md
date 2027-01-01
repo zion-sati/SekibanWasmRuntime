@@ -57,6 +57,17 @@ hosts one selected projection. See the repository's benchmarks/netwasm/Profiles
 for a complete example. This is an experimental tool and changes no runtime
 defaults.
 
+## JSON
+
+Events and states use the source generator of System.Text.Json by default. To
+use [Odinson](https://github.com/zion-sati/Odinson) for a type, make it partial
+and add `[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]`, as in
+the stock example. The generator then calls the methods that Odinson adds to
+the type. Choose per type. A guest whose types all use Odinson is much smaller.
+
+Odinson writes the same JSON, but it compares property names exactly. For a
+type with `[Json]`, a `Quantity` in the input does not set `quantity`.
+
 ## Selecting a compiler
 
 The default is `netwasm` (NetWasm GC). Two experimental options compile the same

@@ -5,6 +5,7 @@
     <TargetFramework>net11.0-netwasm</TargetFramework>
     <OutputType>CoreModule</OutputType>
     <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>

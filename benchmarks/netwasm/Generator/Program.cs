@@ -138,7 +138,7 @@ static void Generate(string[] args)
         restore = $$"""
             if (tag != null)
             {
-                tag = json == "{}" ? new EmptyTagStatePayload()
+                tag = json.SequenceEqual("{}"u8) ? new EmptyTagStatePayload()
                     : {{FromJson(state)}} ?? throw new InvalidOperationException();
                 return;
             }
@@ -177,6 +177,8 @@ static void Generate(string[] args)
         private static bool active;
         private static string Read(int ptr, int size) =>
             Marshal.PtrToStringUTF8((IntPtr)ptr, size) ?? throw new InvalidOperationException();
+        // The caller's memory. Valid until the export returns.
+        private static unsafe ReadOnlySpan<byte> Utf8(int ptr, int size) => new((void*)ptr, size);
         {{Export("alloc")}} int Alloc(int size) => (int)Marshal.AllocHGlobal(size);
         {{Export("dealloc")}} void Dealloc(int ptr, int size) => Marshal.FreeHGlobal((IntPtr)ptr);
         private static long Write(byte[] bytes)
@@ -202,9 +204,9 @@ static void Generate(string[] args)
         {{Export("apply_event")}} void ApplyEvent(int id, int k, int kl, int v, int vl)
         {
             Check(id);
-            Apply(Read(k, kl), Read(v, vl));
+            Apply(Read(k, kl), Utf8(v, vl));
         }
-        private static void Apply(string kind, string json)
+        private static void Apply(string kind, ReadOnlySpan<byte> json)
         {
             IEventPayload? payload = kind switch
             {
@@ -225,7 +227,7 @@ static void Generate(string[] args)
         {{Export("restore_state")}} void RestoreState(int id, int ptr, int size)
         {
             Check(id);
-            var json = Read(ptr, size);
+            var json = Utf8(ptr, size);
             {{restore}}
             state = {{FromJson(projection)}} ?? throw new InvalidOperationException();
         }
@@ -243,6 +245,7 @@ static void Generate(string[] args)
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
                 <OutputType>Library</OutputType>
+                <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
                 <ImplicitUsings>enable</ImplicitUsings>
                 <Nullable>enable</Nullable>
               </PropertyGroup>

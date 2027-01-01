@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace Probe;
@@ -20,7 +21,7 @@ public static partial class ReplayExports
                   item.TryGetProperty("payloadJson", out body) ||
                   item.TryGetProperty("PayloadJson", out body)) || body.ValueKind != JsonValueKind.String)
                 break;
-            Apply(kind.GetString()!, body.GetString()!);
+            Apply(kind.GetString()!, Encoding.UTF8.GetBytes(body.GetString()!));
             count++;
         }
         return count;
